@@ -331,9 +331,9 @@ void sendTelemetry() {
   Serial.write((const uint8_t*)jsonBuffer, len);
   Serial.println();
 
-  // Publish live telemetry over MQTT when connected
+  // Publish live telemetry over MQTT when connected (retain=true so GitHub Pages gets latest value immediately)
   if (mqttClient.connected()) {
-    mqttClient.publish(MQTT_TOPIC, (const uint8_t*)jsonBuffer, len, false);
+    mqttClient.publish(MQTT_TOPIC, (const uint8_t*)jsonBuffer, len, true);
     mqttClient.loop();
   }
 

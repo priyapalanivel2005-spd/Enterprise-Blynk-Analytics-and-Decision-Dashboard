@@ -668,7 +668,7 @@
       const MAX_V = 4.3;
       const LOW_V = 3.0;
       const MAX_HISTORY = 60;
-      const STALE_AFTER_MS = 6000;
+      const STALE_AFTER_MS = 15000;
 
       const WSS_BROKERS = [
         { id: 'emqx-wss', name: 'EMQX WSS', url: 'wss://broker.emqx.io:8084/mqtt' },
@@ -685,6 +685,7 @@
       let wssBrokerStates = new Map();
       let history = [];
       let lastPacketMs = 0;
+      let lastPacketRetained = false;
       let lastDedupKey = '';
       let lastDedupMs = 0;
 
@@ -789,6 +790,11 @@
           el.liveText.textContent = 'WAITING FOR WOKWI';
           return;
         }
+        if (lastPacketRetained) {
+          el.livePill.className = 'pill stale';
+          el.liveText.textContent = 'LAST SAVED (Start Wokwi for live)';
+          return;
+        }
         const ageMs = Date.now() - lastPacketMs;
         if (ageMs <= STALE_AFTER_MS) {
           el.livePill.className = 'pill live';
@@ -800,7 +806,7 @@
         }
       }
 
-      function applyTelemetry(data, sourceLabel) {
+      function applyTelemetry(data, sourceLabel, isRetained) {
         if (!data || !Array.isArray(data.cells) || data.cells.length !== 4) return;
 
         const cells = data.cells.map((v) => Number(v));
@@ -814,6 +820,7 @@
         lastDedupKey = dedupKey;
         lastDedupMs = now;
         lastPacketMs = data.receivedAt ? Date.parse(data.receivedAt) || now : now;
+        lastPacketRetained = Boolean(isRetained || data.retained);
 
         el.waitingBanner.classList.add('hidden');
         updateLivePill();
@@ -988,11 +995,11 @@
               renderBrokerDots(Array.from(wssBrokerStates.values()));
             });
 
-            client.on('message', function (topic, payload) {
+            client.on('message', function (topic, payload, packet) {
               if (topic !== currentTopic) return;
               try {
                 const parsed = JSON.parse(payload.toString());
-                applyTelemetry(parsed, broker.name);
+                applyTelemetry(parsed, broker.name, packet && packet.retain);
               } catch {}
             });
 
@@ -1058,6 +1065,7 @@
         el.bannerTopic.textContent = currentTopic;
         history = [];
         lastPacketMs = 0;
+        lastPacketRetained = false;
         lastDedupKey = '';
         el.waitingBanner.classList.remove('hidden');
         renderTrend();

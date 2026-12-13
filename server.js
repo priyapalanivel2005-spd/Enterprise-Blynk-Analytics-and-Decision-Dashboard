@@ -49,7 +49,7 @@ function broadcastStatus() {
   });
 }
 
-function normalizeTelemetry(raw, brokerInfo) {
+function normalizeTelemetry(raw, brokerInfo, isRetained) {
   if (!raw || typeof raw !== 'object') return null;
   if (!Array.isArray(raw.cells) || raw.cells.length !== 4) return null;
 
@@ -71,12 +71,13 @@ function normalizeTelemetry(raw, brokerInfo) {
     mqtt: raw.mqtt !== undefined ? Boolean(raw.mqtt) : true,
     broker: typeof raw.broker === 'string' ? raw.broker : brokerInfo.name,
     mqttState: raw.mqttState !== undefined ? Number(raw.mqttState) : 0,
+    retained: Boolean(isRetained),
     receivedVia: `${brokerInfo.name} (TCP 1883)`,
     receivedAt: nowIso
   };
 }
 
-function handleIncomingMessage(brokerInfo, topic, payloadBuffer) {
+function handleIncomingMessage(brokerInfo, topic, payloadBuffer, packet) {
   if (topic !== currentTopic) return;
 
   let parsed;
@@ -86,7 +87,7 @@ function handleIncomingMessage(brokerInfo, topic, payloadBuffer) {
     return;
   }
 
-  const telemetry = normalizeTelemetry(parsed, brokerInfo);
+  const telemetry = normalizeTelemetry(parsed, brokerInfo, packet && packet.retain);
   if (!telemetry) return;
 
   const now = Date.now();
@@ -168,8 +169,8 @@ function connectBroker(brokerInfo) {
     broadcastStatus();
   });
 
-  client.on('message', (topic, message) => {
-    handleIncomingMessage(brokerInfo, topic, message);
+  client.on('message', (topic, message, packet) => {
+    handleIncomingMessage(brokerInfo, topic, message, packet);
   });
 
   mqttClients.set(brokerInfo.id, client);
