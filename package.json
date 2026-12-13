@@ -1,0 +1,14 @@
+{
+  "name": "wokwi-bms-live-dashboard",
+  "version": "1.0.0",
+  "description": "Localhost and GitHub Pages live MQTT dashboard for Wokwi ESP32 BMS simulation",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "mqtt": "^5.10.1"
+  }
+}
+

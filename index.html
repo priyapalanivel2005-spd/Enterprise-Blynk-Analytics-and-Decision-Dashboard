@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 BMS Live Dashboard — Wokwi Telemetry</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #121c2e;
+      --panel-alt: #18253d;
+      --border: #253451;
+      --text: #eef3fb;
+      --muted: #93a4c0;
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --blue: #38bdf8;
+      --blue-soft: rgba(56, 189, 248, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+
+    .title-group h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-group p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .header-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+    }
+
+    .pill.live {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .pill.stale {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+    }
+
+    .pill.waiting {
+      background: var(--blue-soft);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: #bae6fd;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .pill.live .dot {
+      background: var(--green);
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.25);
+      animation: pulse 1.6s infinite;
+    }
+
+    .pill.stale .dot {
+      background: var(--amber);
+    }
+
+    .pill.waiting .dot {
+      background: var(--blue);
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
+      70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      background: #203150;
+      border-color: #3a527e;
+    }
+
+    button.primary {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: #0369a1;
+    }
+
+    .settings-panel {
+      display: none;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      gap: 12px;
+      flex-direction: column;
+    }
+
+    .settings-panel.open {
+      display: flex;
+    }
+
+    .settings-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .settings-row label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      min-width: 90px;
+    }
+
+    .settings-row input,
+    .settings-row select {
+      flex: 1;
+      min-width: 220px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.85rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .waiting-banner {
+      background: var(--panel);
+      border: 1px dashed #3b82f6;
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .waiting-banner.hidden {
+      display: none;
+    }
+
+    .waiting-banner h2 {
+      font-size: 0.98rem;
+      color: #93c5fd;
+    }
+
+    .waiting-banner ol {
+      padding-left: 20px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .waiting-banner code {
+      background: var(--bg);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #e2e8f0;
+      font-size: 0.82rem;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 540px) {
+      .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .card-value {
+      font-size: 1.8rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    .card-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .state-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-size: 1.25rem;
+      font-weight: 800;
+      width: fit-content;
+    }
+
+    .state-NORMAL { background: var(--green-soft); color: #4ade80; }
+    .state-WARNING { background: var(--amber-soft); color: #fbbf24; }
+    .state-CRITICAL { background: var(--red-soft); color: #f87171; }
+    .state-UNKNOWN { background: var(--panel-alt); color: var(--muted); }
+
+    .led-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 2px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .led-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .led-bulb {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #334155;
+      border: 1px solid #475569;
+    }
+
+    .led-bulb.on-green {
+      background: var(--green);
+      border-color: #86efac;
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    .led-bulb.on-red {
+      background: var(--red);
+      border-color: #fca5a5;
+      box-shadow: 0 0 8px var(--red);
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--blue);
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+
+    .cell-card.is-weakest {
+      border-color: rgba(245, 158, 11, 0.7);
+    }
+
+    .cell-card.is-low {
+      border-color: rgba(239, 68, 68, 0.75);
+    }
+
+    .mini-tag {
+      font-size: 0.68rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .tag-weak { background: var(--amber-soft); color: #fcd34d; }
+    .tag-low { background: var(--red-soft); color: #fca5a5; }
+    .tag-ok { background: var(--green-soft); color: #86efac; }
+
+    .chart-wrap {
+      width: 100%;
+      height: 180px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      position: relative;
+    }
+
+    svg.spark {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    .diag-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.83rem;
+    }
+
+    .diag-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(37, 52, 81, 0.55);
+    }
+
+    .diag-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .diag-key { color: var(--muted); }
+    .diag-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      text-align: right;
+    }
+
+    .broker-dots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .broker-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .broker-chip.ok {
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    .broker-chip.ok .dot { background: var(--green); }
+
+    pre.raw-json {
+      display: none;
+      margin-top: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.76rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    pre.raw-json.open {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>ESP32 BMS Live Dashboard</h1>
+        <p>4-Cell Battery Monitor · Wokwi Simulation (MQTT Live Stream)</p>
+      </div>
+      <div class="header-badges">
+        <span id="livePill" class="pill waiting">
+          <span class="dot"></span>
+          <span id="liveText">WAITING FOR WOKWI</span>
+        </span>
+        <span id="modePill" class="pill">
+          <span id="modeText">Detecting connection...</span>
+        </span>
+        <button id="toggleSettingsBtn" type="button">Settings</button>
+      </div>
+    </header>
+
+    <section id="settingsPanel" class="settings-panel">
+      <div class="settings-row">
+        <label for="topicInput">MQTT Topic</label>
+        <input id="topicInput" type="text" spellcheck="false" />
+        <button id="applyTopicBtn" class="primary" type="button">Apply Topic</button>
+        <button id="resetTopicBtn" type="button">Reset Default</button>
+      </div>
+      <div class="settings-row">
+        <label for="modeSelect">Transport</label>
+        <select id="modeSelect">
+          <option value="auto">Auto (Local Server on localhost, WSS on GitHub Pages)</option>
+          <option value="local">Local Server SSE (http://localhost:3000)</option>
+          <option value="wss">Direct Browser MQTT (WSS — GitHub Pages / No Server)</option>
+        </select>
+      </div>
+    </section>
+
+    <section id="waitingBanner" class="waiting-banner">
+      <h2>Waiting for live telemetry from your Wokwi simulation...</h2>
+      <ol>
+        <li>Open Wokwi with the updated <code>c</code> sketch, <code>diagram</code>, and <code>libraries.txt</code>.</li>
+        <li>Click <strong>Start Simulation</strong> — ESP32 joins <code>Wokwi-GUEST</code> and publishes every 1s to <code id="bannerTopic">priya-enterprise-bms/esp32-wokwi-01/telemetry</code>.</li>
+        <li>Move the 4 potentiometers in Wokwi to see Cell 1–4 voltages, SOC, Imbalance, and State update live.</li>
+      </ol>
+    </section>
+
+    <!-- Primary Pack KPIs -->
+    <section class="grid-4">
+      <div class="card">
+        <div class="card-label">System State</div>
+        <div id="stateBadge" class="state-badge state-UNKNOWN">--</div>
+        <div class="led-row">
+          <span class="led-indicator">
+            <span id="greenLed" class="led-bulb"></span>
+            <span>Green LED (GPIO 26)</span>
+          </span>
+          <span class="led-indicator">
+            <span id="redLed" class="led-bulb"></span>
+            <span>Red LED (GPIO 25)</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">State of Charge (SOC)</div>
+        <div id="socValue" class="card-value">-- %</div>
+        <div class="bar-track">
+          <div id="socBar" class="bar-fill"></div>
+        </div>
+        <div class="card-sub">Warning when &lt; 25.0%</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Cell Imbalance</div>
+        <div id="imbalanceValue" class="card-value">-- V</div>
+        <div id="imbalanceSub" class="card-sub">Warn &ge; 0.20 V · Crit &ge; 0.50 V</div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Active Fault &amp; Weakest</div>
+        <div id="faultValue" class="card-value" style="font-size: 1.05rem; word-break: break-word;">NONE</div>
+        <div id="weakestValue" class="card-sub">Weakest Cell: --</div>
+      </div>
+    </section>
+
+    <!-- 4 Battery Cells -->
+    <section class="grid-4">
+      <div id="cellCard0" class="card cell-card">
+        <div class="card-label">
+          <span>Cell 1 · GPIO 32 (pot1)</span>
+          <span id="cellTag0" class="mini-tag"></span>
+        </div>
+        <div id="cellVal0" class="card-value">-- V</div>
+        <div class="bar-track"><div id="cellBar0" class="bar-fill"></div></div>
+        <div class="card-sub">Range: 2.50 V – 4.30 V</div>
+      </div>
+
+      <div id="cellCard1" class="card cell-card">
+        <div class="card-label">
+          <span>Cell 2 · GPIO 33 (pot2)</span>
+          <span id="cellTag1" class="mini-tag"></span>
+        </div>
+        <div id="cellVal1" class="card-value">-- V</div>
+        <div class="bar-track"><div id="cellBar1" class="bar-fill"></div></div>
+        <div class="card-sub">Range: 2.50 V – 4.30 V</div>
+      </div>
+
+      <div id="cellCard2" class="card cell-card">
+        <div class="card-label">
+          <span>Cell 3 · GPIO 34 (pot4)</span>
+          <span id="cellTag2" class="mini-tag"></span>
+        </div>
+        <div id="cellVal2" class="card-value">-- V</div>
+        <div class="bar-track"><div id="cellBar2" class="bar-fill"></div></div>
+        <div class="card-sub">Range: 2.50 V – 4.30 V</div>
+      </div>
+
+      <div id="cellCard3" class="card cell-card">
+        <div class="card-label">
+          <span>Cell 4 · GPIO 35 (pot3)</span>
+          <span id="cellTag3" class="mini-tag"></span>
+        </div>
+        <div id="cellVal3" class="card-value">-- V</div>
+        <div class="bar-track"><div id="cellBar3" class="bar-fill"></div></div>
+        <div class="card-sub">Range: 2.50 V – 4.30 V</div>
+      </div>
+    </section>
+
+    <!-- Live Trend & Diagnostics -->
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-label">
+          <span>Live Trend (Last 60 Readings)</span>
+          <span id="sampleCount" class="card-sub">0 samples</span>
+        </div>
+        <div class="chart-wrap">
+          <svg id="trendSvg" class="spark" viewBox="0 0 600 160" preserveAspectRatio="none">
+            <line x1="0" y1="40" x2="600" y2="40" stroke="#1e293b" stroke-width="1" />
+            <line x1="0" y1="80" x2="600" y2="80" stroke="#1e293b" stroke-width="1" />
+            <line x1="0" y1="120" x2="600" y2="120" stroke="#1e293b" stroke-width="1" />
+            <polyline id="socLine" fill="none" stroke="#38bdf8" stroke-width="2.5" points="" />
+            <polyline id="imbLine" fill="none" stroke="#f59e0b" stroke-width="2" points="" />
+          </svg>
+        </div>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="swatch" style="background:#38bdf8;"></span>SOC (0–100%)</span>
+          <span class="legend-item"><span class="swatch" style="background:#f59e0b;"></span>Imbalance (scaled 0–1.8V)</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-label">
+          <span>Connection &amp; Diagnostics</span>
+          <button id="toggleRawBtn" type="button">Raw JSON</button>
+        </div>
+        <div class="diag-list">
+          <div class="diag-row">
+            <span class="diag-key">Dashboard Brokers</span>
+            <div id="brokerDots" class="broker-dots"></div>
+          </div>
+          <div class="diag-row">
+            <span class="diag-key">ESP32 WiFi / MQTT</span>
+            <span id="espLinkVal" class="diag-val">--</span>
+          </div>
+          <div class="diag-row">
+            <span class="diag-key">ESP32 Broker</span>
+            <span id="espBrokerVal" class="diag-val">--</span>
+          </div>
+          <div class="diag-row">
+            <span class="diag-key">Packet / Last Update</span>
+            <span id="lastUpdateVal" class="diag-val">--</span>
+          </div>
+        </div>
+        <pre id="rawJsonPre" class="raw-json">{}</pre>
+      </div>
+    </section>
+  </div>
+
+  <script src="./vendor/mqtt.min.js"></script>
+  <script>
+    (function () {
+      const DEFAULT_TOPIC = 'priya-enterprise-bms/esp32-wokwi-01/telemetry';
+      const MIN_V = 2.5;
+      const MAX_V = 4.3;
+      const LOW_V = 3.0;
+      const MAX_HISTORY = 60;
+      const STALE_AFTER_MS = 6000;
+
+      const WSS_BROKERS = [
+        { id: 'emqx-wss', name: 'EMQX WSS', url: 'wss://broker.emqx.io:8084/mqtt' },
+        { id: 'hivemq-wss', name: 'HiveMQ WSS', url: 'wss://broker.hivemq.com:8884/mqtt' },
+        { id: 'mosquitto-wss', name: 'Mosquitto WSS', url: 'wss://test.mosquitto.org:8081' }
+      ];
+
+      const params = new URLSearchParams(window.location.search);
+      let currentTopic = (params.get('topic') || localStorage.getItem('bms_topic') || DEFAULT_TOPIC).trim() || DEFAULT_TOPIC;
+      let preferredMode = params.get('mode') || localStorage.getItem('bms_mode') || 'auto';
+      let activeTransport = null; // 'local' | 'wss'
+      let eventSource = null;
+      let wssClients = [];
+      let wssBrokerStates = new Map();
+      let history = [];
+      let lastPacketMs = 0;
+      let lastDedupKey = '';
+      let lastDedupMs = 0;
+
+      const el = {
+        livePill: document.getElementById('livePill'),
+        liveText: document.getElementById('liveText'),
+        modeText: document.getElementById('modeText'),
+        toggleSettingsBtn: document.getElementById('toggleSettingsBtn'),
+        settingsPanel: document.getElementById('settingsPanel'),
+        topicInput: document.getElementById('topicInput'),
+        applyTopicBtn: document.getElementById('applyTopicBtn'),
+        resetTopicBtn: document.getElementById('resetTopicBtn'),
+        modeSelect: document.getElementById('modeSelect'),
+        waitingBanner: document.getElementById('waitingBanner'),
+        bannerTopic: document.getElementById('bannerTopic'),
+        stateBadge: document.getElementById('stateBadge'),
+        greenLed: document.getElementById('greenLed'),
+        redLed: document.getElementById('redLed'),
+        socValue: document.getElementById('socValue'),
+        socBar: document.getElementById('socBar'),
+        imbalanceValue: document.getElementById('imbalanceValue'),
+        imbalanceSub: document.getElementById('imbalanceSub'),
+        faultValue: document.getElementById('faultValue'),
+        weakestValue: document.getElementById('weakestValue'),
+        sampleCount: document.getElementById('sampleCount'),
+        socLine: document.getElementById('socLine'),
+        imbLine: document.getElementById('imbLine'),
+        brokerDots: document.getElementById('brokerDots'),
+        espLinkVal: document.getElementById('espLinkVal'),
+        espBrokerVal: document.getElementById('espBrokerVal'),
+        lastUpdateVal: document.getElementById('lastUpdateVal'),
+        toggleRawBtn: document.getElementById('toggleRawBtn'),
+        rawJsonPre: document.getElementById('rawJsonPre')
+      };
+
+      el.topicInput.value = currentTopic;
+      el.bannerTopic.textContent = currentTopic;
+      el.modeSelect.value = preferredMode;
+
+      function ensureMqttBrowserScript(callback) {
+        if (window.mqtt) {
+          callback();
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js';
+        script.onload = callback;
+        script.onerror = function () {
+          el.modeText.textContent = 'MQTT script failed to load';
+        };
+        document.head.appendChild(script);
+      }
+
+      function renderBrokerDots(brokers) {
+        el.brokerDots.textContent = '';
+        for (const b of brokers) {
+          const chip = document.createElement('span');
+          chip.className = 'broker-chip' + (b.connected ? ' ok' : '');
+          const dot = document.createElement('span');
+          dot.className = 'dot';
+          const label = document.createElement('span');
+          label.textContent = b.name;
+          chip.appendChild(dot);
+          chip.appendChild(label);
+          el.brokerDots.appendChild(chip);
+        }
+      }
+
+      function renderTrend() {
+        el.sampleCount.textContent = history.length + ' samples';
+        if (history.length < 2) {
+          el.socLine.setAttribute('points', '');
+          el.imbLine.setAttribute('points', '');
+          return;
+        }
+        const width = 600;
+        const height = 160;
+        const pad = 8;
+        const innerH = height - pad * 2;
+        const count = history.length;
+
+        const socPts = [];
+        const imbPts = [];
+
+        for (let i = 0; i < count; i++) {
+          const x = (i / (count - 1)) * width;
+          const socNorm = Math.max(0, Math.min(100, Number(history[i].soc) || 0)) / 100;
+          const imbNorm = Math.max(0, Math.min(1.8, Number(history[i].imbalance) || 0)) / 1.8;
+          const ySoc = pad + innerH * (1 - socNorm);
+          const yImb = pad + innerH * (1 - imbNorm);
+          socPts.push(x.toFixed(1) + ',' + ySoc.toFixed(1));
+          imbPts.push(x.toFixed(1) + ',' + yImb.toFixed(1));
+        }
+
+        el.socLine.setAttribute('points', socPts.join(' '));
+        el.imbLine.setAttribute('points', imbPts.join(' '));
+      }
+
+      function updateLivePill() {
+        if (!lastPacketMs) {
+          el.livePill.className = 'pill waiting';
+          el.liveText.textContent = 'WAITING FOR WOKWI';
+          return;
+        }
+        const ageMs = Date.now() - lastPacketMs;
+        if (ageMs <= STALE_AFTER_MS) {
+          el.livePill.className = 'pill live';
+          el.liveText.textContent = 'LIVE';
+        } else {
+          const secs = Math.floor(ageMs / 1000);
+          el.livePill.className = 'pill stale';
+          el.liveText.textContent = 'PAUSED (' + secs + 's ago)';
+        }
+      }
+
+      function applyTelemetry(data, sourceLabel) {
+        if (!data || !Array.isArray(data.cells) || data.cells.length !== 4) return;
+
+        const cells = data.cells.map((v) => Number(v));
+        if (cells.some((v) => !Number.isFinite(v))) return;
+
+        const now = Date.now();
+        const dedupKey = (data.seq ?? '') + '-' + (data.timestamp ?? '');
+        if (dedupKey !== '-' && dedupKey === lastDedupKey && now - lastDedupMs < 400) {
+          return;
+        }
+        lastDedupKey = dedupKey;
+        lastDedupMs = now;
+        lastPacketMs = data.receivedAt ? Date.parse(data.receivedAt) || now : now;
+
+        el.waitingBanner.classList.add('hidden');
+        updateLivePill();
+
+        const state = ['NORMAL', 'WARNING', 'CRITICAL'].includes(data.state) ? data.state : 'NORMAL';
+        el.stateBadge.textContent = state;
+        el.stateBadge.className = 'state-badge state-' + state;
+
+        el.greenLed.className = 'led-bulb' + (state === 'NORMAL' ? ' on-green' : '');
+        el.redLed.className = 'led-bulb' + (state !== 'NORMAL' ? ' on-red' : '');
+
+        const soc = Math.max(0, Math.min(100, Number(data.soc) || 0));
+        el.socValue.textContent = soc.toFixed(1) + ' %';
+        el.socBar.style.width = soc.toFixed(1) + '%';
+        el.socBar.style.background = soc < 25 ? '#f59e0b' : '#22c55e';
+
+        const imbalance = Number(data.imbalance) || 0;
+        el.imbalanceValue.textContent = imbalance.toFixed(2) + ' V';
+        el.imbalanceValue.style.color =
+          imbalance >= 0.5 ? '#f87171' : imbalance >= 0.2 ? '#fbbf24' : '#eef3fb';
+
+        el.faultValue.textContent = typeof data.fault === 'string' ? data.fault : 'NONE';
+        el.faultValue.style.color =
+          state === 'CRITICAL' ? '#f87171' : state === 'WARNING' ? '#fbbf24' : '#4ade80';
+
+        const weakest = Number(data.weakestCell) || 1;
+        el.weakestValue.textContent = 'Weakest Cell: Cell ' + weakest;
+
+        for (let i = 0; i < 4; i++) {
+          const v = cells[i];
+          const pct = Math.max(0, Math.min(100, ((v - MIN_V) / (MAX_V - MIN_V)) * 100));
+          const isLow = v < LOW_V;
+          const isWeak = weakest === i + 1;
+
+          const card = document.getElementById('cellCard' + i);
+          const valEl = document.getElementById('cellVal' + i);
+          const barEl = document.getElementById('cellBar' + i);
+          const tagEl = document.getElementById('cellTag' + i);
+
+          valEl.textContent = v.toFixed(2) + ' V';
+          barEl.style.width = pct.toFixed(1) + '%';
+          barEl.style.background = isLow ? '#ef4444' : isWeak ? '#f59e0b' : '#38bdf8';
+
+          card.className = 'card cell-card' + (isLow ? ' is-low' : isWeak ? ' is-weakest' : '');
+
+          if (isLow) {
+            tagEl.textContent = 'LOW < 3.0V';
+            tagEl.className = 'mini-tag tag-low';
+          } else if (isWeak) {
+            tagEl.textContent = 'WEAKEST';
+            tagEl.className = 'mini-tag tag-weak';
+          } else {
+            tagEl.textContent = 'OK';
+            tagEl.className = 'mini-tag tag-ok';
+          }
+        }
+
+        const wifiOk = data.wifi !== false;
+        const mqttOk = data.mqtt !== false;
+        el.espLinkVal.textContent =
+          'WiFi: ' + (wifiOk ? 'OK' : 'DOWN') + ' · MQTT: ' + (mqttOk ? 'OK' : 'ERR ' + (data.mqttState ?? ''));
+        el.espBrokerVal.textContent = (data.broker || '--') + (sourceLabel ? ' -> ' + sourceLabel : '');
+
+        const timeStr = new Date(lastPacketMs).toLocaleTimeString();
+        el.lastUpdateVal.textContent = (data.seq ? '#' + data.seq + ' · ' : '') + timeStr;
+
+        el.rawJsonPre.textContent = JSON.stringify(data, null, 2);
+
+        history.push({ soc, imbalance });
+        if (history.length > MAX_HISTORY) history.shift();
+        renderTrend();
+      }
+
+      function teardownTransports() {
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+        for (const c of wssClients) {
+          try {
+            c.end(true);
+          } catch {}
+        }
+        wssClients = [];
+        wssBrokerStates.clear();
+      }
+
+      function startLocalMode() {
+        teardownTransports();
+        activeTransport = 'local';
+        el.modeText.textContent = 'Local Server (TCP MQTT -> SSE)';
+
+        fetch('./api/telemetry')
+          .then((r) => r.json())
+          .then((payload) => {
+            if (Array.isArray(payload.brokers)) renderBrokerDots(payload.brokers);
+            if (Array.isArray(payload.history) && payload.history.length) {
+              history = payload.history.slice(-MAX_HISTORY);
+              renderTrend();
+            }
+            if (payload.latest) applyTelemetry(payload.latest, payload.latest.receivedVia || 'Local SSE');
+          })
+          .catch(() => {});
+
+        eventSource = new EventSource('./events');
+
+        eventSource.addEventListener('status', function (ev) {
+          try {
+            const data = JSON.parse(ev.data);
+            if (Array.isArray(data.brokers)) renderBrokerDots(data.brokers);
+            if (Array.isArray(data.history) && data.history.length && history.length === 0) {
+              history = data.history.slice(-MAX_HISTORY);
+              renderTrend();
+            }
+          } catch {}
+        });
+
+        eventSource.addEventListener('telemetry', function (ev) {
+          try {
+            const data = JSON.parse(ev.data);
+            applyTelemetry(data, data.receivedVia || 'Local SSE');
+          } catch {}
+        });
+
+        eventSource.onerror = function () {
+          el.modeText.textContent = 'Local Server reconnecting...';
+        };
+      }
+
+      function startWssMode() {
+        teardownTransports();
+        activeTransport = 'wss';
+        el.modeText.textContent = 'Direct Browser (WSS MQTT)';
+
+        ensureMqttBrowserScript(function () {
+          for (const b of WSS_BROKERS) {
+            wssBrokerStates.set(b.id, { id: b.id, name: b.name, connected: false });
+          }
+          renderBrokerDots(Array.from(wssBrokerStates.values()));
+
+          for (const broker of WSS_BROKERS) {
+            const client = window.mqtt.connect(broker.url, {
+              clientId: 'bms-web-' + broker.id + '-' + Math.random().toString(16).slice(2, 10),
+              clean: true,
+              connectTimeout: 8000,
+              reconnectPeriod: 4000,
+              keepalive: 30
+            });
+
+            client.on('connect', function () {
+              const st = wssBrokerStates.get(broker.id);
+              if (st) st.connected = true;
+              renderBrokerDots(Array.from(wssBrokerStates.values()));
+              client.subscribe(currentTopic, { qos: 0 });
+            });
+
+            client.on('reconnect', function () {
+              const st = wssBrokerStates.get(broker.id);
+              if (st) st.connected = false;
+              renderBrokerDots(Array.from(wssBrokerStates.values()));
+            });
+
+            client.on('offline', function () {
+              const st = wssBrokerStates.get(broker.id);
+              if (st) st.connected = false;
+              renderBrokerDots(Array.from(wssBrokerStates.values()));
+            });
+
+            client.on('error', function () {
+              const st = wssBrokerStates.get(broker.id);
+              if (st) st.connected = false;
+              renderBrokerDots(Array.from(wssBrokerStates.values()));
+            });
+
+            client.on('message', function (topic, payload) {
+              if (topic !== currentTopic) return;
+              try {
+                const parsed = JSON.parse(payload.toString());
+                applyTelemetry(parsed, broker.name);
+              } catch {}
+            });
+
+            wssClients.push(client);
+          }
+        });
+      }
+
+      async function detectAndStart() {
+        if (preferredMode === 'local') {
+          startLocalMode();
+          return;
+        }
+        if (preferredMode === 'wss') {
+          startWssMode();
+          return;
+        }
+
+        // Auto mode: detect local Node server (/api/health), otherwise use Direct WSS (GitHub Pages)
+        if (window.location.protocol === 'file:') {
+          startWssMode();
+          return;
+        }
+
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 1200);
+        try {
+          const res = await fetch('./api/health', { signal: ctrl.signal, cache: 'no-store' });
+          clearTimeout(timer);
+          if (res.ok) {
+            const info = await res.json();
+            if (info && info.mode === 'local-server') {
+              if (info.topic && !params.get('topic') && !localStorage.getItem('bms_topic')) {
+                currentTopic = info.topic;
+                el.topicInput.value = currentTopic;
+                el.bannerTopic.textContent = currentTopic;
+              }
+              startLocalMode();
+              return;
+            }
+          }
+        } catch {
+          clearTimeout(timer);
+        }
+
+        startWssMode();
+      }
+
+      el.toggleSettingsBtn.addEventListener('click', function () {
+        el.settingsPanel.classList.toggle('open');
+      });
+
+      el.toggleRawBtn.addEventListener('click', function () {
+        el.rawJsonPre.classList.toggle('open');
+      });
+
+      async function updateTopic(nextTopic) {
+        const cleaned = nextTopic.trim();
+        if (!cleaned) return;
+        currentTopic = cleaned;
+        localStorage.setItem('bms_topic', currentTopic);
+        el.topicInput.value = currentTopic;
+        el.bannerTopic.textContent = currentTopic;
+        history = [];
+        lastPacketMs = 0;
+        lastDedupKey = '';
+        el.waitingBanner.classList.remove('hidden');
+        renderTrend();
+        updateLivePill();
+
+        if (activeTransport === 'local') {
+          await fetch('./api/topic', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ topic: currentTopic })
+          }).catch(() => {});
+        } else {
+          startWssMode();
+        }
+      }
+
+      el.applyTopicBtn.addEventListener('click', function () {
+        updateTopic(el.topicInput.value);
+      });
+
+      el.resetTopicBtn.addEventListener('click', function () {
+        localStorage.removeItem('bms_topic');
+        updateTopic(DEFAULT_TOPIC);
+      });
+
+      el.modeSelect.addEventListener('change', function () {
+        preferredMode = el.modeSelect.value;
+        localStorage.setItem('bms_mode', preferredMode);
+        detectAndStart();
+      });
+
+      setInterval(updateLivePill, 1000);
+      detectAndStart();
+    })();
+  </script>
+</body>
+</html>
